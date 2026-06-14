@@ -1,0 +1,441 @@
+
+html_code = '''<!DOCTYPE html>
+<html lang="si">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Arduino Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #eee;
+            min-height: 100vh;
+        }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        header {
+            text-align: center;
+            padding: 30px 0;
+            border-bottom: 2px solid #0f3460;
+            margin-bottom: 30px;
+        }
+        header h1 { font-size: 2.5rem; color: #e94560; text-shadow: 0 0 10px rgba(233,69,96,0.3); }
+        header p { color: #a0a0a0; margin-top: 10px; }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        
+        .card {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .card:hover { transform: translateY(-5px); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+        .card h2 { color: #e94560; margin-bottom: 15px; font-size: 1.3rem; display: flex; align-items: center; gap: 10px; }
+        .card h2 .icon { font-size: 1.5rem; }
+        
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 15px;
+            background: rgba(0,255,0,0.1);
+            border-radius: 8px;
+            margin: 10px 0;
+        }
+        .status-bar.offline { background: rgba(255,0,0,0.1); }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #00ff88; display: inline-block; margin-right: 8px; }
+        .status-dot.offline { background: #ff4444; }
+        
+        .sensor-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #00ff88;
+            text-align: center;
+            margin: 15px 0;
+        }
+        .sensor-label { text-align: center; color: #888; font-size: 0.9rem; }
+        
+        .switch-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 10px;
+            margin: 8px 0;
+        }
+        .switch { position: relative; width: 50px; height: 26px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #444; border-radius: 26px;
+            transition: 0.3s;
+        }
+        .slider:before {
+            position: absolute; content: "";
+            height: 20px; width: 20px; left: 3px; bottom: 3px;
+            background: white; border-radius: 50%;
+            transition: 0.3s;
+        }
+        input:checked + .slider { background: #e94560; }
+        input:checked + .slider:before { transform: translateX(24px); }
+        
+        .btn {
+            background: linear-gradient(135deg, #e94560, #ff6b6b);
+            color: white; border: none;
+            padding: 12px 24px; border-radius: 8px;
+            cursor: pointer; font-size: 1rem;
+            transition: all 0.3s; width: 100%; margin-top: 10px;
+        }
+        .btn:hover { transform: scale(1.05); box-shadow: 0 5px 20px rgba(233,69,96,0.4); }
+        .btn-secondary { background: linear-gradient(135deg, #0f3460, #16213e); }
+        
+        .log-box {
+            background: #0a0a0a;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 15px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+            color: #00ff88;
+        }
+        .log-entry { margin: 2px 0; padding: 2px 0; border-bottom: 1px solid #222; }
+        .log-time { color: #888; margin-right: 10px; }
+        
+        .progress-bar {
+            width: 100%; height: 20px;
+            background: #333; border-radius: 10px;
+            overflow: hidden; margin: 10px 0;
+        }
+        .progress-fill {
+            height: 100%; background: linear-gradient(90deg, #e94560, #ff6b6b);
+            border-radius: 10px; transition: width 0.5s;
+            display: flex; align-items: center; justify-content: flex-end;
+            padding-right: 10px; font-size: 0.8rem; color: white;
+        }
+        
+        .gpio-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-top: 15px;
+        }
+        .gpio-pin {
+            text-align: center;
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .gpio-pin.high { background: rgba(0,255,0,0.2); color: #00ff88; border: 1px solid #00ff88; }
+        .gpio-pin.low { background: rgba(255,0,0,0.2); color: #ff4444; border: 1px solid #ff4444; }
+        .gpio-pin:hover { transform: scale(1.1); }
+        
+        .code-block {
+            background: #1e1e1e;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+            overflow-x: auto;
+            color: #d4d4d4;
+            margin-top: 15px;
+        }
+        .code-keyword { color: #c586c0; }
+        .code-string { color: #ce9178; }
+        .code-comment { color: #6a9955; }
+        .code-function { color: #dcdcaa; }
+        
+        footer {
+            text-align: center;
+            padding: 30px;
+            color: #666;
+            border-top: 1px solid #333;
+            margin-top: 40px;
+        }
+        
+        @media (max-width: 768px) {
+            header h1 { font-size: 1.8rem; }
+            .grid { grid-template-columns: 1fr; }
+            .gpio-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔌 ESP32 Arduino Dashboard</h1>
+            <p>ESP32 IoT Controller & Monitor - Web Interface</p>
+        </header>
+        
+        <div class="grid">
+            <!-- WiFi Status -->
+            <div class="card">
+                <h2><span class="icon">📡</span> WiFi Status</h2>
+                <div class="status-bar">
+                    <span><span class="status-dot"></span>Connected</span>
+                    <span id="wifi-rssi">-45 dBm</span>
+                </div>
+                <div style="margin-top: 10px;">
+                    <p style="color: #888; font-size: 0.9rem;">SSID: <span style="color: #fff;">MyHomeWiFi</span></p>
+                    <p style="color: #888; font-size: 0.9rem;">IP: <span style="color: #fff;">192.168.1.105</span></p>
+                    <p style="color: #888; font-size: 0.9rem;">MAC: <span style="color: #fff;">AA:BB:CC:DD:EE:FF</span></p>
+                </div>
+            </div>
+            
+            <!-- Temperature Sensor -->
+            <div class="card">
+                <h2><span class="icon">🌡️</span> Temperature</h2>
+                <div class="sensor-value" id="temp-value">24.5°C</div>
+                <div class="sensor-label">DHT22 Sensor</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: 49%">49%</div>
+                </div>
+            </div>
+            
+            <!-- Humidity Sensor -->
+            <div class="card">
+                <h2><span class="icon">💧</span> Humidity</h2>
+                <div class="sensor-value" id="humidity-value">65%</div>
+                <div class="sensor-label">DHT22 Sensor</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: 65%">65%</div>
+                </div>
+            </div>
+            
+            <!-- LED Controls -->
+            <div class="card">
+                <h2><span class="icon">💡</span> LED Controls</h2>
+                <div class="switch-container">
+                    <span>Built-in LED (GPIO 2)</span>
+                    <label class="switch">
+                        <input type="checkbox" id="led2" onchange="toggleLED(2)">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="switch-container">
+                    <span>External LED (GPIO 4)</span>
+                    <label class="switch">
+                        <input type="checkbox" id="led4" onchange="toggleLED(4)">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="switch-container">
+                    <span>RGB Red (GPIO 16)</span>
+                    <label class="switch">
+                        <input type="checkbox" id="led16" onchange="toggleLED(16)">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <button class="btn" onclick="allOff()">All LEDs OFF</button>
+            </div>
+            
+            <!-- GPIO Monitor -->
+            <div class="card">
+                <h2><span class="icon">🔌</span> GPIO Status</h2>
+                <p style="color: #888; font-size: 0.85rem; margin-bottom: 10px;">Click to toggle pin state</p>
+                <div class="gpio-grid" id="gpio-grid">
+                    <div class="gpio-pin high" onclick="togglePin(this)">GPIO 2<br>HIGH</div>
+                    <div class="gpio-pin low" onclick="togglePin(this)">GPIO 4<br>LOW</div>
+                    <div class="gpio-pin low" onclick="togglePin(this)">GPIO 5<br>LOW</div>
+                    <div class="gpio-pin low" onclick="togglePin(this)">GPIO 12<br>LOW</div>
+                    <div class="gpio-pin low" onclick="togglePin(this)">GPIO 13<br>LOW</div>
+                    <div class="gpio-pin low" onclick="togglePin(this)">GPIO 14<br>LOW</div>
+                    <div class="gpio-pin low" onclick="togglePin(this)">GPIO 15<br>LOW</div>
+                    <div class="gpio-pin high" onclick="togglePin(this)">GPIO 16<br>HIGH</div>
+                </div>
+            </div>
+            
+            <!-- System Info -->
+            <div class="card">
+                <h2><span class="icon">⚙️</span> System Info</h2>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div style="text-align: center; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 8px;">
+                        <div style="font-size: 1.5rem; color: #e94560;" id="cpu-usage">12%</div>
+                        <div style="font-size: 0.8rem; color: #888;">CPU Usage</div>
+                    </div>
+                    <div style="text-align: center; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 8px;">
+                        <div style="font-size: 1.5rem; color: #00ff88;" id="free-heap">245KB</div>
+                        <div style="font-size: 0.8rem; color: #888;">Free Heap</div>
+                    </div>
+                    <div style="text-align: center; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 8px;">
+                        <div style="font-size: 1.5rem; color: #ffd700;" id="uptime">2h 15m</div>
+                        <div style="font-size: 0.8rem; color: #888;">Uptime</div>
+                    </div>
+                    <div style="text-align: center; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 8px;">
+                        <div style="font-size: 1.5rem; color: #87ceeb;" id="voltage">3.3V</div>
+                        <div style="font-size: 0.8rem; color: #888;">Voltage</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Serial Monitor -->
+            <div class="card" style="grid-column: 1 / -1;">
+                <h2><span class="icon">📟</span> Serial Monitor / Logs</h2>
+                <div class="log-box" id="log-box">
+                    <div class="log-entry"><span class="log-time">[04:00:01]</span> ESP32 boot sequence started...</div>
+                    <div class="log-entry"><span class="log-time">[04:00:02]</span> WiFi connecting to MyHomeWiFi...</div>
+                    <div class="log-entry"><span class="log-time">[04:00:03]</span> WiFi connected. IP: 192.168.1.105</div>
+                    <div class="log-entry"><span class="log-time">[04:00:04]</span> Web server started on port 80</div>
+                    <div class="log-entry"><span class="log-time">[04:00:05]</span> DHT22 sensor initialized on GPIO 4</div>
+                    <div class="log-entry"><span class="log-time">[04:00:06]</span> System ready. Free heap: 245KB</div>
+                </div>
+                <div style="display: flex; gap: 10px; margin-top: 10px;">
+                    <input type="text" id="serial-input" placeholder="Enter command..." style="flex: 1; padding: 10px; background: #1a1a2e; border: 1px solid #333; border-radius: 8px; color: #fff;">
+                    <button class="btn" style="width: auto; margin-top: 0;" onclick="sendCommand()">Send</button>
+                    <button class="btn btn-secondary" style="width: auto; margin-top: 0;" onclick="clearLogs()">Clear</button>
+                </div>
+            </div>
+            
+            <!-- Arduino Code Reference -->
+            <div class="card" style="grid-column: 1 / -1;">
+                <h2><span class="icon">📝</span> ESP32 Arduino Code Example</h2>
+                <p style="color: #888; margin-bottom: 10px;">මෙම website එක ESP32 එකක් සමඟ connect කර ගන්න Arduino code එක:</p>
+                <div class="code-block">
+<span class="code-comment">// ESP32 Web Server with Sensor Dashboard</span>
+<span class="code-keyword">#include</span> <span class="code-string">&lt;WiFi.h&gt;</span>
+<span class="code-keyword">#include</span> <span class="code-string">&lt;WebServer.h&gt;</span>
+<span class="code-keyword">#include</span> <span class="code-string">&lt;DHT.h&gt;</span>
+
+<span class="code-keyword">const char</span>* ssid = <span class="code-string">"YourWiFiSSID"</span>;
+<span class="code-keyword">const char</span>* password = <span class="code-string">"YourWiFiPassword"</span>;
+
+<span class="code-keyword">#define</span> DHTPIN 4
+<span class="code-keyword">#define</span> DHTTYPE DHT22
+DHT <span class="code-function">dht</span>(DHTPIN, DHTTYPE);
+
+WebServer <span class="code-function">server</span>(80);
+
+<span class="code-keyword">void</span> <span class="code-function">setup</span>() {
+  <span class="code-function">Serial.begin</span>(115200);
+  <span class="code-function">dht.begin</span>();
+  
+  <span class="code-function">WiFi.begin</span>(ssid, password);
+  <span class="code-keyword">while</span> (WiFi.status() != WL_CONNECTED) {
+    <span class="code-function">delay</span>(500);
+    <span class="code-function">Serial.print</span>(<span class="code-string">"."</span>);
+  }
+  
+  <span class="code-function">Serial.println</span>(<span class="code-string">"WiFi Connected!"</span>);
+  <span class="code-function">Serial.println</span>(WiFi.localIP());
+  
+  <span class="code-comment">// API endpoints</span>
+  server.<span class="code-function">on</span>(<span class="code-string">"/api/status"</span>, HTTP_GET, <span class="code-function">handleStatus</span>);
+  server.<span class="code-function">on</span>(<span class="code-string">"/api/toggle"</span>, HTTP_POST, <span class="code-function">handleToggle</span>);
+  server.<span class="code-function">on</span>(<span class="code-string">"/api/sensors"</span>, HTTP_GET, <span class="code-function">handleSensors</span>);
+  
+  server.<span class="code-function">begin</span>();
+}
+
+<span class="code-keyword">void</span> <span class="code-function">loop</span>() {
+  server.<span class="code-function">handleClient</span>();
+  <span class="code-function">delay</span>(2);
+}
+                </div>
+            </div>
+        </div>
+        
+        <footer>
+            <p>ESP32 Arduino Dashboard | Built with ❤️ for IoT Projects</p>
+            <p style="font-size: 0.8rem; margin-top: 5px;">Compatible with ESP32 DevKit, NodeMCU-32S, WROOM-32</p>
+        </footer>
+    </div>
+    
+    <script>
+        // Simulate real-time updates
+        function updateSensors() {
+            const temp = (20 + Math.random() * 10).toFixed(1);
+            const humidity = (50 + Math.random() * 30).toFixed(0);
+            document.getElementById('temp-value').textContent = temp + '°C';
+            document.getElementById('humidity-value').textContent = humidity + '%';
+            
+            // Update progress bars
+            const tempPercent = ((temp - 10) / 30 * 100).toFixed(0);
+            document.querySelectorAll('.progress-fill')[0].style.width = tempPercent + '%';
+            document.querySelectorAll('.progress-fill')[0].textContent = tempPercent + '%';
+            document.querySelectorAll('.progress-fill')[1].style.width = humidity + '%';
+        }
+        
+        function toggleLED(pin) {
+            const state = document.getElementById('led' + pin).checked ? 'ON' : 'OFF';
+            addLog(`GPIO ${pin} toggled ${state}`);
+            // In real implementation: fetch(`/api/toggle?pin=${pin}&state=${state}`)
+        }
+        
+        function allOff() {
+            document.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+            addLog('All LEDs turned OFF');
+        }
+        
+        function togglePin(element) {
+            const isHigh = element.classList.contains('high');
+            element.classList.remove(isHigh ? 'high' : 'low');
+            element.classList.add(isHigh ? 'low' : 'high');
+            element.innerHTML = element.innerHTML.replace(isHigh ? 'HIGH' : 'LOW', isHigh ? 'LOW' : 'HIGH');
+            const pin = element.textContent.match(/GPIO (\d+)/)[1];
+            addLog(`GPIO ${pin} set to ${isHigh ? 'LOW' : 'HIGH'}`);
+        }
+        
+        function addLog(message) {
+            const now = new Date();
+            const time = `[${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}]`;
+            const logBox = document.getElementById('log-box');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            entry.innerHTML = `<span class="log-time">${time}</span> ${message}`;
+            logBox.appendChild(entry);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+        
+        function sendCommand() {
+            const input = document.getElementById('serial-input');
+            if (input.value.trim()) {
+                addLog(`> ${input.value}`);
+                addLog(`Response: OK`);
+                input.value = '';
+            }
+        }
+        
+        function clearLogs() {
+            document.getElementById('log-box').innerHTML = '';
+        }
+        
+        document.getElementById('serial-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') sendCommand();
+        });
+        
+        // Auto update every 3 seconds
+        setInterval(updateSensors, 3000);
+        
+        // Simulate random log entries
+        setInterval(() => {
+            const messages = [
+                'Sensor reading updated',
+                'WiFi signal strength: -42 dBm',
+                'Heap memory: 240KB free',
+                'Heartbeat received from client',
+                'Temperature stable'
+            ];
+            if (Math.random() > 0.7) {
+                addLog(messages[Math.floor(Math.random() * messages.length)]);
+            }
+        }, 5000);
+    </script>
+</body>
+</html>'''
+
+# Save to output file
+with open('/mnt/agents/output/esp32_dashboard.html', 'w', encoding='utf-8') as f:
+    f.write(html_code)
+
+print("ESP32 Dashboard saved successfully!")
+print(f"File size: {len(html_code)} characters")
